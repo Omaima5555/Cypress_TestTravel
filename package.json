@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "cypress run --spec cypress/e2e/login.cy.js --browser chrome"
+    "test": "cypress run --browser chrome"
   },
   "keywords": [],
   "author": "",
