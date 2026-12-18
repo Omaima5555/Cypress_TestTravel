@@ -1,0 +1,6 @@
+node_modules/
+.refact/
+cypress/reports/
+cypress/screenshots/
+cypress/videos/
+.env

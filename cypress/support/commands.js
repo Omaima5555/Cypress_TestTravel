@@ -1,131 +1,133 @@
-
-// Récupérer le contenu d'un ou plusieurs frames
-Cypress.Commands.add("getFrame", (...names) => {
-  return cy.get(`frame[name='${names[0]}']`)
-    .should("exist")
+// Accéder aux frames de Web Tours
+Cypress.Commands.add("getFrame", (name, ready) => {
+  return cy.get("frame[name='body']")
     .should(($frame) => {
-      expect($frame[0].contentDocument).to.exist;
-      expect($frame[0].contentDocument.body).to.exist;
+      const doc = $frame[0].contentDocument;
+
+      const frame = doc?.querySelector(
+        `frame[name='${name}']`
+      );
+
+      expect(frame).to.exist;
+
+      const body = frame?.contentDocument?.body;
+
+      expect(body).to.exist;
+
+      if (typeof ready === "string") {
+        expect(body.querySelector(ready)).to.exist;
+      }
+
+      if (typeof ready === "function") {
+        ready(body);
+      }
     })
     .then(($frame) => {
-      let doc = $frame[0].contentDocument;
+      const body = $frame[0].contentDocument
+        .querySelector(`frame[name='${name}']`)
+        .contentDocument.body;
 
-      names.slice(1).forEach((name) => {
-        const frame = doc.querySelector(`frame[name='${name}']`);
-
-        expect(frame, `Frame ${name}`).to.exist;
-        expect(frame.contentDocument).to.exist;
-        expect(frame.contentDocument.body).to.exist;
-
-        doc = frame.contentDocument;
-      });
-
-      return cy.wrap(doc.body);
+      return cy.wrap(body);
     });
 });
 
-// Accéder aux frames Navbar et Info
-Cypress.Commands.add("nav", () => {
-  return cy.getFrame("body", "navbar");
+// Menu de navigation
+Cypress.Commands.add("nav", (ready) => {
+  return cy.getFrame("navbar", ready);
 });
 
-Cypress.Commands.add("info", () => {
-  return cy.getFrame("body", "info");
+// Contenu principal
+Cypress.Commands.add("info", (ready) => {
+  return cy.getFrame("info", ready);
 });
 
-// Se connecter
-Cypress.Commands.add("login", (username = "jojo", password = "bean") => {
+// Authentification
+Cypress.Commands.add("login", (
+  username = "jojo",
+  password = "bean"
+) => {
+  cy.nav("input[name='username']")
+    .find("input[name='username']")
+    .type(username);
 
-  cy.nav().find("input[name='username']").should("be.visible").type(username);
+  cy.nav().find("input[name='password']")
+    .type(password, { log: false });
 
-  cy.nav().find("input[name='password']").should("be.visible").type(password);
+  cy.nav().find("input[name='login']").click();
 
-  cy.nav().find("input[name='login']").should("exist").click();
-
-  // Vérifier que la connexion est terminée
-  cy.get("frame[name='body']").should(($frame) => {
-    const doc = $frame[0].contentDocument;
-    const navbar = doc?.querySelector("frame[name='navbar']");
-
-    expect(navbar, "Frame navbar").to.exist;
-    expect(navbar.contentDocument).to.exist;
-    expect(navbar.contentDocument.body.innerHTML).to.contain("signOff");
-  });
+  cy.nav("a[href*='page=search']");
 });
 
-// Ouvrir la page Itinerary
+// Ouvrir Flights
+Cypress.Commands.add("openFlights", () => {
+  cy.nav("a[href*='page=search']")
+    .find("a[href*='page=search']")
+    .click();
+
+  cy.info("input[name='departDate']");
+});
+
+// Ouvrir Itinerary
 Cypress.Commands.add("openItinerary", () => {
+  cy.nav("a[href*='page=itinerary']")
+    .find("a[href*='page=itinerary']")
+    .click();
 
-  cy.nav().then(($body) => {
-    const itineraryLink = [...$body.find("a")].find((link) =>
-      link.href.includes("page=itinerary")
-    );
-
-    expect(itineraryLink, "Lien Itinerary").to.exist;
-
-    itineraryLink.click();
-  });
-
-  // Vérifier le chargement de la page Itinerary
-  cy.info().should(($body) => {
-    expect($body.length).to.be.greaterThan(0);
+  cy.info((body) => {
+    expect(body.innerText).to.include("Itinerary");
   });
 });
 
-// Accéder à la page Payment en réservant un vol
+// Réaliser une réservation complète
+Cypress.Commands.add("bookFlight", () => {
+  cy.openFlights();
 
+  cy.info().find("select[name='depart']")
+    .select("Denver");
 
-Cypress.Commands.add("goToPayment", () => {
+  cy.info().find("select[name='arrive']")
+    .select("Paris");
 
-  // 1. Ouvrir Search Flights
-  cy.nav().find("a[href*='page=search']").click();
+  cy.info().find("input[name='numPassengers']")
+    .clear().type("1");
 
-  // 2. Attendre le formulaire de recherche
-  cy.get("frame[name='body']").should(($frame) => {
-    const info = $frame[0].contentDocument
-      .querySelector("frame[name='info']");
+  cy.info().find("input[name='roundtrip']")
+    .uncheck();
 
-    expect(info?.contentDocument?.body).to.exist;
-    expect(
-      info.contentDocument.body.querySelector("select[name='depart']")
-    ).to.exist;
+  cy.info().find("input[name='findFlights']")
+    .click();
+
+  cy.info("input[name='outboundFlight']")
+    .find("input[name='outboundFlight']")
+    .first().check();
+
+  cy.info().find("input[name='reserveFlights']")
+    .click();
+
+  // Saisir les informations de paiement fictives
+  cy.info("input[name='creditCard']")
+    .find("input[name='creditCard']")
+    .clear().type("4111111111111111");
+
+  cy.info().find("input[name='expDate']")
+    .clear().type("1229");
+
+  cy.info().find("input[name='buyFlights']")
+    .click();
+
+  // Vérifier la confirmation du paiement
+  cy.info((body) => {
+    expect(body.innerText)
+      .to.include("Thank you for booking");
   });
-
-  // 3. Choisir les villes et renseigner les informations
-  cy.info().find("select[name='depart']").select("Denver");
-  cy.info().find("select[name='arrive']").select("Paris");
-  cy.info().find("input[name='numPassengers']").clear().type("1");
-
-  // 4. Lancer la recherche
-  cy.info().find("input[name='findFlights']").click();
-
-  // 5. Attendre les résultats
-  cy.get("frame[name='body']").should(($frame) => {
-    const info = $frame[0].contentDocument
-      .querySelector("frame[name='info']");
-
-    const body = info?.contentDocument?.body;
-
-    expect(body).to.exist;
-    expect(body.querySelector("input[name='outboundFlight']")).to.exist;
-  });
-
-  // 6. Sélectionner le premier vol
-  cy.info().find("input[name='outboundFlight']").first().click();
-
-  // 7. Réserver le vol
-  cy.info().find("input[name='reserveFlights']").click();
-
-  // 8. Vérifier l'ouverture de Payment
-  cy.get("frame[name='body']").should(($frame) => {
-    const info = $frame[0].contentDocument
-      .querySelector("frame[name='info']");
-
-    const body = info?.contentDocument?.body;
-
-    expect(body).to.exist;
-    expect(body.querySelector("input[name='creditCard']")).to.exist;
-  });
-
 });
 
+// Déconnexion
+Cypress.Commands.add("signOff", () => {
+  cy.nav().find("a").filter((index, element) => {
+    const contenu = element.outerHTML;
+    return /sign\s*off/i.test(contenu);
+  }).first().click();
+
+  cy.nav("input[name='username']");
+});
